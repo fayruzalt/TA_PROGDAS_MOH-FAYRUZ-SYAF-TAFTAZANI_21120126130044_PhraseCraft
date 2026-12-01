@@ -1,417 +1,462 @@
-import customtkinter as ctk
+from pathlib import Path
 from tkinter import messagebox
+
+import customtkinter as ctk
+from PIL import Image
+
 from logic import PhraseCraftManager
 
 
 class PhraseCraftGUI(ctk.CTk):
-    """Jendela utama aplikasi PhraseCraft berbasis CustomTkinter."""
+    FONTS = {
+        "body": ("Segoe UI", 12, "normal"),
+        "subheading": ("Segoe UI", 14, "normal"),
+        "heading": ("Segoe UI", 22, "bold"),
+        "button": ("Segoe UI", 12, "bold"),
+        "chip": ("Segoe UI", 12, "bold"),
+    }
+    COLORS = {
+        "background": "#F3F7FD",
+        "card": "#FFFFFF",
+        "stats": "#EAF2FF",
+        "title": "#243B5A",
+        "text": "#344B69",
+        "muted": "#687B96",
+        "primary": "#6B9FE8",
+        "hover": "#548DDF",
+        "border": "#C9DCF5",
+        "chip": "#EAF2FF",
+        "disabled": "#EEF2F7",
+    }
 
     def __init__(self, manager: PhraseCraftManager):
         super().__init__()
-        self.manager = manager
-        self.session = None
-        self.selected_words = []
+        self.manager, self.session = manager, None
+        self.selected_words, self.history, self.total_points = [], [], 0
+        self.asset_dir = Path(__file__).resolve().parent / "assets"
+        self.images = {}
+        for key in ("mulai", "survival", "star", "trophy"):
+            p = self.asset_dir / f"{key}.png"
+            if p.exists():
+                self.images[key] = ctk.CTkImage(
+                    Image.open(p), size=(36, 36)
+                )
 
-        # Pengaturan tema dan jendela
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
-
-        self.title("PhraseCraft - Sentence Builder")
-        self.geometry("820x560")
-        self.minsize(720, 500)
-        self.configure(fg_color="#F0F7FF")
-
-        # Container utama
-        self.main_container = ctk.CTkFrame(self, fg_color="transparent")
-        self.main_container.pack(fill="both", expand=True, padx=24, pady=20)
-
+        self.title("PhraseCraft | Aplikasi Menyusun Kata")
+        self.geometry("1080x790")
+        self.minsize(820, 680)
+        self.configure(fg_color=self.COLORS["background"])
+        self.root = ctk.CTkFrame(self, fg_color="transparent")
+        self.root.pack(fill="both", expand=True, padx=30, pady=24)
         self.show_start_screen()
 
-    def clear_container(self):
-        """Membersihkan semua widget di main_container sebelum ganti tampilan."""
-        for widget in self.main_container.winfo_children():
-            widget.destroy()
+    def clear(self):
+        for w in self.root.winfo_children():
+            w.destroy()
 
-    def show_start_screen(self):
-        """Menampilkan halaman awal: pilih level, mode, atau tambah materi."""
-        self.clear_container()
-        self.selected_words = []
-
-        # Kartu header
-        header_card = ctk.CTkFrame(
-            self.main_container,
-            fg_color="#FFFFFF",
-            corner_radius=20,
-            border_width=2,
-            border_color="#BAE6FD",
+    def card(self, parent, color=None, **kw):
+        return ctk.CTkFrame(
+            parent,
+            fg_color=color or self.COLORS["card"],
+            corner_radius=16,
+            border_width=1,
+            border_color=self.COLORS["border"],
+            **kw,
         )
-        header_card.pack(fill="x", pady=(0, 18))
 
-        ctk.CTkLabel(
-            header_card,
-            text="PhraseCraft",
-            font=ctk.CTkFont(size=32, weight="bold"),
-            text_color="#0369A1",
-        ).pack(pady=(18, 4))
-
-        ctk.CTkLabel(
-            header_card,
-            text="Susun kalimat bahasa Inggris dengan cara seru & interaktif!",
-            font=ctk.CTkFont(size=14),
-            text_color="#475569",
-        ).pack(pady=(0, 18))
-
-        # Kartu pengaturan main
-        setup_card = ctk.CTkFrame(
-            self.main_container,
-            fg_color="#FFFFFF",
-            corner_radius=20,
-            border_width=2,
-            border_color="#E2E8F0",
+    def label(self, parent, text, size=12, bold=False, color=None, **kw):
+        return ctk.CTkLabel(
+            parent,
+            text=text,
+            font=ctk.CTkFont(
+                family=self.FONTS["heading" if bold else "body"][0],
+                size=size,
+                weight=self.FONTS["heading" if bold else "body"][2],
+            ),
+            text_color=color or self.COLORS["text"],
+            **kw,
         )
-        setup_card.pack(fill="both", expand=True, pady=(0, 16))
 
-        ctk.CTkLabel(
-            setup_card,
-            text="Pilih Level / Topik",
-            font=ctk.CTkFont(size=15, weight="bold"),
-            text_color="#1E293B",
-        ).pack(pady=(22, 6))
-
-        level_names = list(self.manager.levels.keys())
-        self.level_var = ctk.StringVar(value=level_names[0] if level_names else "")
-        self.level_menu = ctk.CTkOptionMenu(
-            setup_card,
-            values=level_names,
-            variable=self.level_var,
-            width=320,
-            height=38,
+    def button(self, parent, text, command, primary=False, image=None, width=150):
+        return ctk.CTkButton(
+            parent,
+            text=text,
+            command=command,
+            image=image,
+            compound="left",
+            width=width,
+            height=44,
             corner_radius=12,
-            font=ctk.CTkFont(size=13),
-            fg_color="#0284C7",
-            button_color="#0369A1",
-            button_hover_color="#075985",
+            border_width=1,
+            border_color=(
+                self.COLORS["primary"] if primary else self.COLORS["border"]
+            ),
+            fg_color=self.COLORS["primary"] if primary else "white",
+            hover_color=self.COLORS["hover"] if primary else self.COLORS["stats"],
+            text_color="white" if primary else self.COLORS["title"],
+            font=ctk.CTkFont(
+                family=self.FONTS["button"][0],
+                size=self.FONTS["button"][1],
+                weight=self.FONTS["button"][2],
+            ),
         )
-        self.level_menu.pack(pady=(0, 18))
 
-        ctk.CTkLabel(
-            setup_card,
-            text="Pilih Mode Permainan",
-            font=ctk.CTkFont(size=15, weight="bold"),
-            text_color="#1E293B",
-        ).pack(pady=(4, 6))
+    def header(self):
+        row = ctk.CTkFrame(self.root, fg_color="transparent")
+        row.pack(fill="x", pady=(0, 20))
+        mark = self.card(row, self.COLORS["primary"])
+        mark.pack(side="left", padx=(0, 14))
+        self.label(mark, "P", 24, True, "white", width=54, height=54).pack(
+            padx=3, pady=3
+        )
+        box = ctk.CTkFrame(row, fg_color="transparent")
+        box.pack(side="left")
+        self.label(box, "PhraseCraft", 24, True, self.COLORS["title"]).pack(
+            anchor="w"
+        )
+        self.label(
+            box,
+            "Susun kalimat bahasa Inggris, satu kata demi satu kata.",
+            11,
+            color=self.COLORS["muted"],
+        ).pack(anchor="w")
 
+    def show_start_screen(self, preferred_level=None):
+        self.clear()
+        self.header()
+        card = self.card(self.root)
+        card.pack(fill="x", padx=150, pady=8)
+        self.label(card, "Siap untuk bermain?", 22, True, self.COLORS["title"]).pack(
+            pady=(26, 4)
+        )
+        self.label(
+            card,
+            "Pilih topik dan mode untuk memulai tantanganmu.",
+            12,
+            color=self.COLORS["muted"],
+        ).pack(pady=(0, 20))
+        self.label(card, "TOPIK / LEVEL", 11, True, self.COLORS["title"]).pack(
+            anchor="w", padx=34
+        )
+        levels = list(self.manager.levels)
+        self.level_var = ctk.StringVar(
+            value=(
+                preferred_level
+                if preferred_level in levels
+                else (levels[0] if levels else "")
+            )
+        )
+        self.level_menu = ctk.CTkOptionMenu(
+            card,
+            values=levels,
+            variable=self.level_var,
+            width=520,
+            height=44,
+            corner_radius=10,
+            fg_color=self.COLORS["stats"],
+            button_color=self.COLORS["primary"],
+            button_hover_color=self.COLORS["hover"],
+            text_color=self.COLORS["title"],
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+        )
+        self.level_menu.pack(fill="x", padx=34, pady=(6, 18))
+        self.label(card, "MODE PERMAINAN", 11, True, self.COLORS["title"]).pack(
+            anchor="w", padx=34
+        )
         self.mode_var = ctk.StringVar(value="Normal")
-        mode_segment = ctk.CTkSegmentedButton(
-            setup_card,
+        self.mode = ctk.CTkSegmentedButton(
+            card,
             values=["Normal", "Survival"],
             variable=self.mode_var,
-            width=260,
-            height=38,
-            corner_radius=12,
-            font=ctk.CTkFont(size=13, weight="bold"),
-            selected_color="#16A34A",
-            selected_hover_color="#15803D",
+            selected_color=self.COLORS["primary"],
+            selected_hover_color=self.COLORS["hover"],
+            unselected_color="white",
+            text_color=self.COLORS["title"],
+            font=ctk.CTkFont(family="Segoe UI", size=12),
         )
-        mode_segment.pack(pady=(0, 24))
-
-        # Tombol aksi
-        btn_row = ctk.CTkFrame(setup_card, fg_color="transparent")
-        btn_row.pack(pady=(8, 20))
-
-        ctk.CTkButton(
-            btn_row,
-            text="Mulai Main",
-            width=180,
-            height=46,
-            corner_radius=14,
-            font=ctk.CTkFont(size=15, weight="bold"),
-            fg_color="#22C55E",
-            hover_color="#16A34A",
-            command=self.start_game,
-        ).pack(side="left", padx=10)
-
-        ctk.CTkButton(
-            btn_row,
-            text="+ Tambah Soal / Level",
-            width=200,
-            height=46,
-            corner_radius=14,
-            font=ctk.CTkFont(size=14, weight="bold"),
-            fg_color="#F59E0B",
-            hover_color="#D97706",
-            text_color="#FFFFFF",
-            command=self.open_add_question_modal,
-        ).pack(side="left", padx=10)
+        self.mode.pack(fill="x", padx=34, pady=(8, 26))
+        row = ctk.CTkFrame(self.root, fg_color="transparent")
+        row.pack(pady=14)
+        self.button(
+            row, "Mulai Main", self.start_game, True, self.images.get("mulai"), 180
+        ).pack(side="left", padx=7)
+        self.button(
+            row, "+  Tambah Materi", self.open_add_question_modal, width=190
+        ).pack(side="left", padx=7)
 
     def start_game(self):
-        """Memulai sesi permainan sesuai level dan mode yang dipilih."""
-        selected_level = self.level_var.get()
-        selected_mode = self.mode_var.get()
-
-        self.session = self.manager.create_session(selected_mode)
-        if not self.session.start_level(selected_level):
+        self.session = self.manager.create_session(self.mode_var.get())
+        if not self.session.start_level(self.level_var.get()):
             messagebox.showwarning("Peringatan", "Level tidak tersedia.")
             return
-
         self.show_game_screen()
 
     def show_game_screen(self):
-        """Menampilkan layar permainan aktif."""
-        self.clear_container()
+        self.clear()
         self.selected_words = []
-
+        self.history = []
         if self.session.is_game_over():
-            self.show_result_screen()
-            return
-
-        question = self.session.get_current_question()
-
-        # Bar informasi atas
-        top_bar = ctk.CTkFrame(self.main_container, fg_color="transparent")
-        top_bar.pack(fill="x", pady=(0, 12))
-
-        ctk.CTkButton(
-            top_bar,
-            text="← Menu Awal",
-            width=110,
-            height=34,
-            corner_radius=10,
-            fg_color="#64748B",
-            hover_color="#475569",
-            command=self.show_start_screen,
-        ).pack(side="left")
-
-        info_text = f"Mode: {self.session.mode}  |  Skor: {self.session.score}"
-        if self.session.mode == "Survival":
-            info_text += f"  |  Nyawa: {self.session.lives}"
-
-        ctk.CTkLabel(
-            top_bar,
-            text=info_text,
-            font=ctk.CTkFont(size=14, weight="bold"),
-            text_color="#0F172A",
-        ).pack(side="right")
-
-        # Kartu soal
-        question_card = ctk.CTkFrame(
-            self.main_container,
-            fg_color="#FFFFFF",
-            corner_radius=18,
-            border_width=2,
-            border_color="#BAE6FD",
+            return self.show_result_screen()
+        top = ctk.CTkFrame(self.root, fg_color="transparent")
+        top.pack(fill="x", pady=(0, 14))
+        self.button(top, "←  Menu", self.show_start_screen, width=110).pack(
+            side="left"
         )
-        question_card.pack(fill="x", pady=(0, 14))
-
-        progress_text = (
-            f"{self.session.current_level} — Soal "
-            f"{self.session.current_index + 1}/{len(self.session.questions)}"
+        stats = self.card(top)
+        stats.pack(side="right", padx=5)
+        self.label(
+            stats,
+            f"{self.session.current_level}  |  SOAL "
+            f"{self.session.current_index + 1}/{len(self.session.questions)}",
+            12,
+            True,
+            self.COLORS["title"],
+        ).pack(side="left", padx=14, pady=10)
+        self.label(
+            stats,
+            f"★ {self.session.score} poin"
+            + (
+                f"   Nyawa: {self.session.lives}"
+                if self.session.mode == "Survival"
+                else ""
+            ),
+            12,
+            True,
+            self.COLORS["title"],
+        ).pack(side="left", padx=12)
+        q = self.card(self.root, self.COLORS["stats"])
+        q.pack(fill="x", pady=(0, 17))
+        self.label(
+            q,
+            self.session.get_current_question()["clue"],
+            20,
+            True,
+            self.COLORS["title"],
+            wraplength=900,
+        ).pack(pady=22)
+        self.label(self.root, "KALIMATMU", 11, True, self.COLORS["title"]).pack(
+            anchor="w", pady=(0, 6)
         )
-        ctk.CTkLabel(
-            question_card,
-            text=progress_text,
-            font=ctk.CTkFont(size=12, weight="bold"),
-            text_color="#0284C7",
-        ).pack(pady=(14, 4))
-
-        ctk.CTkLabel(
-            question_card,
-            text=question["clue"],
-            font=ctk.CTkFont(size=20, weight="bold"),
-            text_color="#1E293B",
-        ).pack(pady=(0, 16))
-
-        # Area susunan jawaban siswa
-        answer_card = ctk.CTkFrame(
-            self.main_container,
-            fg_color="#EFF6FF",
-            corner_radius=16,
-            border_width=2,
-            border_color="#93C5FD",
-            height=90,
+        self.answer = self.card(self.root)
+        self.answer.pack(fill="x", pady=(0, 16))
+        self.answer_chips = ctk.CTkFrame(self.answer, fg_color="transparent")
+        self.answer_chips.pack(fill="x", padx=12, pady=14)
+        self.render_answer()
+        self.label(
+            self.root, "PILIH POTONGAN KATA", 11, True, self.COLORS["title"]
+        ).pack(anchor="w", pady=(0, 6))
+        words = ctk.CTkScrollableFrame(
+            self.root,
+            height=150,
+            fg_color="white",
+            corner_radius=14,
+            border_width=1,
+            border_color=self.COLORS["border"],
         )
-        answer_card.pack(fill="x", pady=(0, 14))
-        answer_card.pack_propagate(False)
-
-        self.answer_label = ctk.CTkLabel(
-            answer_card,
-            text="Klik kata-kata di bawah untuk menyusun kalimat...",
-            font=ctk.CTkFont(size=16, weight="bold"),
-            text_color="#1D4ED8",
-        )
-        self.answer_label.pack(expand=True)
-
-        # Area pilihan potongan kata
-        words_frame = ctk.CTkFrame(self.main_container, fg_color="transparent")
-        words_frame.pack(fill="x", pady=(4, 16))
-
-        shuffled_words = self.session.get_shuffled_words()
-        for word in shuffled_words:
-            btn = ctk.CTkButton(
-                words_frame,
-                text=word,
-                height=42,
-                corner_radius=12,
-                font=ctk.CTkFont(size=14, weight="bold"),
-                fg_color="#38BDF8",
-                hover_color="#0284C7",
-                text_color="#0F172A",
+        words.pack(fill="x", pady=(0, 16))
+        self.word_buttons = []
+        for i, w in enumerate(self.session.get_shuffled_words()):
+            b = ctk.CTkButton(
+                words,
+                text=w,
+                width=max(70, len(w) * 10 + 25),
+                height=40,
+                corner_radius=10,
+                border_width=1,
+                border_color=self.COLORS["border"],
+                fg_color=self.COLORS["chip"],
+                hover_color=self.COLORS["border"],
+                text_color=self.COLORS["title"],
+                font=ctk.CTkFont(
+                    family=self.FONTS["chip"][0],
+                    size=self.FONTS["chip"][1],
+                    weight=self.FONTS["chip"][2],
+                ),
             )
-            btn.configure(command=lambda w=word, b=btn: self.pick_word(w, b))
-            btn.pack(side="left", padx=6, pady=6)
-
-        # Bar tombol kontrol jawaban
-        action_bar = ctk.CTkFrame(self.main_container, fg_color="transparent")
-        action_bar.pack(fill="x", pady=(6, 0))
-
-        ctk.CTkButton(
-            action_bar,
-            text="Reset Susunan",
-            width=140,
-            height=42,
-            corner_radius=12,
-            fg_color="#E2E8F0",
-            hover_color="#CBD5E1",
-            text_color="#1E293B",
-            command=self.show_game_screen,
+            b.configure(
+                command=lambda word=w, btn=b: self.pick_word(word, btn)
+            )
+            b.grid(row=i // 6, column=i % 6, padx=5, pady=5)
+            self.word_buttons.append(b)
+        actions = ctk.CTkFrame(self.root, fg_color="transparent")
+        actions.pack(fill="x")
+        self.button(
+            actions, "↻ Reset Susunan", self.show_game_screen, width=165
         ).pack(side="left")
-
-        ctk.CTkButton(
-            action_bar,
-            text="Periksa Jawaban",
-            width=170,
-            height=42,
-            corner_radius=12,
-            font=ctk.CTkFont(size=14, weight="bold"),
-            fg_color="#22C55E",
-            hover_color="#16A34A",
-            command=self.submit_answer,
+        self.undo_button = self.button(
+            actions, "↶ Undo", self.undo_last_word, width=110
+        )
+        self.undo_button.configure(state="disabled")
+        self.undo_button.pack(side="left", padx=8)
+        self.button(
+            actions,
+            "Periksa Jawaban",
+            self.submit_answer,
+            True,
+            self.images.get("star"),
+            180,
         ).pack(side="right")
 
-    def pick_word(self, word: str, button: ctk.CTkButton):
-        """Menambahkan kata ke susunan jawaban dan menonaktifkan tombol asalnya."""
+    def pick_word(self, word, button):
         self.selected_words.append(word)
-        button.configure(state="disabled", fg_color="#CBD5E1")
-        self.answer_label.configure(text=" ".join(self.selected_words))
+        self.history.append((word, button))
+        button.configure(
+            state="disabled",
+            fg_color=self.COLORS["disabled"],
+            border_color=self.COLORS["border"],
+            text_color=self.COLORS["muted"],
+        )
+        self.undo_button.configure(state="normal")
+        self.render_answer()
+
+    def undo_last_word(self):
+        if not self.history:
+            return
+        _, b = self.history.pop()
+        self.selected_words.pop()
+        b.configure(
+            state="normal",
+            fg_color=self.COLORS["chip"],
+            border_color=self.COLORS["border"],
+            text_color=self.COLORS["title"],
+        )
+        self.undo_button.configure(
+            state="normal" if self.history else "disabled"
+        )
+        self.render_answer()
+
+    def render_answer(self):
+        for child in self.answer_chips.winfo_children():
+            child.destroy()
+        if not self.selected_words:
+            self.label(
+                self.answer_chips,
+                "Pilihan kata akan muncul di sini.",
+                12,
+                color=self.COLORS["muted"],
+            ).pack(anchor="w", padx=8, pady=6)
+            return
+        for word in self.selected_words:
+            ctk.CTkLabel(
+                self.answer_chips,
+                text=word,
+                corner_radius=9,
+                border_width=1,
+                border_color=self.COLORS["border"],
+                fg_color=self.COLORS["chip"],
+                text_color=self.COLORS["title"],
+                font=ctk.CTkFont(
+                    family="Segoe UI", size=12, weight="bold"
+                ),
+                padx=14,
+                pady=7,
+            ).pack(side="left", padx=4, pady=3)
 
     def submit_answer(self):
-        """Mengirim susunan kata ke logika permainan dan menampilkan umpan balik."""
         if not self.selected_words:
-            messagebox.showinfo("Info", "Pilih minimal satu kata terlebih dahulu.")
+            messagebox.showinfo(
+                "Info", "Pilih minimal satu kata terlebih dahulu."
+            )
             return
-
-        is_correct, feedback = self.session.check_answer(self.selected_words)
-        if is_correct:
-            messagebox.showinfo("Tepat Sekali!", feedback)
-        else:
-            messagebox.showwarning("Coba Lagi", feedback)
-
+        before = self.session.score
+        ok, msg = self.session.check_answer(self.selected_words)
+        if ok:
+            self.total_points += self.session.score - before
+        (messagebox.showinfo if ok else messagebox.showwarning)(
+            "Hebat!" if ok else "Coba Lagi", msg
+        )
         self.show_game_screen()
 
     def show_result_screen(self):
-        """Menampilkan ringkasan akhir sesi permainan."""
-        self.clear_container()
-
-        result_card = ctk.CTkFrame(
-            self.main_container,
-            fg_color="#FFFFFF",
-            corner_radius=20,
-            border_width=2,
-            border_color="#BAE6FD",
+        self.clear()
+        trophy = self.images.get("trophy")
+        if trophy:
+            ctk.CTkLabel(self.root, text="", image=trophy).pack(pady=(42, 8))
+        self.label(self.root, "Level Selesai!", 30, True, self.COLORS["title"]).pack(
+            pady=6
         )
-        result_card.pack(fill="both", expand=True, padx=40, pady=30)
-
-        title_text = "Permainan Selesai!"
-        if self.session.mode == "Survival" and self.session.lives <= 0:
-            title_text = "Survival Berakhir!"
-
-        ctk.CTkLabel(
-            result_card,
-            text=title_text,
-            font=ctk.CTkFont(size=28, weight="bold"),
-            text_color="#0369A1",
-        ).pack(pady=(36, 12))
-
-        ctk.CTkLabel(
-            result_card,
-            text=f"Skor Akhir Kamu: {self.session.score}",
-            font=ctk.CTkFont(size=20, weight="bold"),
-            text_color="#16A34A",
-        ).pack(pady=(0, 28))
-
-        ctk.CTkButton(
-            result_card,
-            text="Main Lagi",
-            width=180,
-            height=44,
-            corner_radius=12,
-            font=ctk.CTkFont(size=14, weight="bold"),
-            fg_color="#22C55E",
-            hover_color="#16A34A",
-            command=self.start_game,
-        ).pack(pady=(0, 12))
-
-        ctk.CTkButton(
-            result_card,
-            text="Kembali ke Menu Awal",
-            width=180,
-            height=40,
-            corner_radius=12,
-            fg_color="#0284C7",
-            hover_color="#0369A1",
-            command=self.show_start_screen,
-        ).pack()
+        self.label(
+            self.root,
+            "Hebat! Kamu berhasil menyelesaikan level ini.",
+            15,
+            color=self.COLORS["text"],
+        ).pack(pady=(0, 22))
+        stats = self.card(self.root, self.COLORS["stats"])
+        stats.pack(fill="x", padx=60, pady=10)
+        for i, (name, val) in enumerate(
+            (
+                ("Skor Akhir", self.session.score),
+                ("Poin Didapat", f"+{self.session.score}"),
+                ("Total Poin", self.total_points),
+            )
+        ):
+            cell = ctk.CTkFrame(stats, fg_color="transparent")
+            cell.grid(row=0, column=i, sticky="nsew", padx=16, pady=22)
+            stats.grid_columnconfigure(i, weight=1)
+            self.label(cell, name, 12, color=self.COLORS["muted"]).pack()
+            self.label(cell, str(val), 23, True, self.COLORS["title"]).pack(
+                pady=4
+            )
+        row = ctk.CTkFrame(self.root, fg_color="transparent")
+        row.pack(pady=20)
+        self.button(
+            row, "Main Lagi", self.start_game, True, self.images.get("mulai"), 180
+        ).pack(side="left", padx=7)
+        self.button(
+            row, "Kembali ke Menu", self.show_start_screen, width=200
+        ).pack(side="left", padx=7)
 
     def open_add_question_modal(self):
-        """Membuka jendela pop-up untuk menambah soal atau level baru."""
         modal = ctk.CTkToplevel(self)
-        modal.title("Tambah Soal / Level Baru")
-        modal.geometry("420x340")
+        modal.title("Tambah Materi | PhraseCraft")
+        modal.geometry("520x470")
+        modal.configure(fg_color=self.COLORS["background"])
+        modal.transient(self)
         modal.grab_set()
-
-        ctk.CTkLabel(
-            modal,
-            text="Nama Level / Kategori",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        ).pack(pady=(18, 4))
-        level_entry = ctk.CTkEntry(modal, width=320, placeholder_text="Contoh: Level 3: School")
-        level_entry.insert(0, self.level_var.get())
-        level_entry.pack(pady=(0, 10))
-
-        ctk.CTkLabel(
-            modal,
-            text="Petunjuk Bahasa Indonesia",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        ).pack(pady=(4, 4))
-        clue_entry = ctk.CTkEntry(modal, width=320, placeholder_text="Contoh: Saya membaca buku")
-        clue_entry.pack(pady=(0, 10))
-
-        ctk.CTkLabel(
-            modal,
-            text="Kalimat Bahasa Inggris Target",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        ).pack(pady=(4, 4))
-        answer_entry = ctk.CTkEntry(modal, width=320, placeholder_text="Contoh: I read a book")
-        answer_entry.pack(pady=(0, 18))
-
-        def save_new_item():
-            ok, msg = self.manager.add_question(
-                level_entry.get(), clue_entry.get(), answer_entry.get()
+        form = self.card(modal)
+        form.pack(fill="both", expand=True, padx=18, pady=18)
+        self.label(form, "Tambah Materi", 22, True, self.COLORS["title"]).pack(
+            pady=(20, 14)
+        )
+        fields = []
+        for title, hint in (
+            ("NAMA LEVEL / KATEGORI", self.level_var.get()),
+            ("PETUNJUK BAHASA INDONESIA", "Contoh: Saya membaca buku"),
+            ("KALIMAT BAHASA INGGRIS", "Contoh: I read a book"),
+        ):
+            self.label(form, title, 10, True, self.COLORS["title"]).pack(
+                anchor="w", padx=30, pady=(7, 4)
             )
-            if ok:
-                messagebox.showinfo("Berhasil", msg)
-                modal.destroy()
-                self.show_start_screen()
-            else:
-                messagebox.showwarning("Gagal", msg)
+            e = ctk.CTkEntry(
+                form,
+                height=38,
+                placeholder_text=hint if len(fields) > 0 else "",
+                border_color=self.COLORS["border"],
+                fg_color="white",
+                text_color=self.COLORS["title"],
+            )
+            if not fields:
+                e.insert(0, hint)
+            e.pack(fill="x", padx=30)
+            fields.append(e)
 
-        ctk.CTkButton(
-            modal,
-            text="Simpan Materi",
-            width=180,
-            height=40,
-            corner_radius=12,
-            fg_color="#16A34A",
-            hover_color="#15803D",
-            command=save_new_item,
-        ).pack()
+        def save():
+            ok, msg = self.manager.add_question(*(e.get() for e in fields))
+            if not ok:
+                messagebox.showwarning("Belum tersimpan", msg, parent=modal)
+                return
+            messagebox.showinfo("Materi tersimpan", msg, parent=modal)
+            level = fields[0].get()
+            modal.destroy()
+            self.show_start_screen(level)
+
+        row = ctk.CTkFrame(form, fg_color="transparent")
+        row.pack(fill="x", padx=30, pady=18)
+        self.button(row, "Batal", modal.destroy, width=110).pack(
+            side="right", padx=6
+        )
+        self.button(row, "Simpan Materi", save, True, width=160).pack(
+            side="right"
+        )
